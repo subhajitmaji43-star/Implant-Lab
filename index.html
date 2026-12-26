@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Implant Lab — Level 1: Distal Radius</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#05080d;color:#e8f1f8}
+.wrap{max-width:520px;margin:0 auto;padding:14px 12px 28px}
+h1{font-size:24px;margin:4px 0 2px;letter-spacing:.2px}.sub{color:#9fb6c6;font-size:14px;margin:0 0 10px}
+.hud{display:flex;gap:8px;margin:10px 0}.pill{flex:1;background:#0d1622;border:1px solid #22364a;border-radius:12px;padding:8px;text-align:center;font-size:13px;color:#9fb6c6}.pill b{display:block;color:#fff;font-size:18px}
+canvas{width:100%;height:auto;display:block;background:#0a1119;border:1px solid #2a4259;border-radius:16px;touch-action:none;box-shadow:0 12px 40px #0009}
+.case{background:#0d1622;border:1px solid #22364a;border-radius:14px;padding:11px 13px;font-size:14px;line-height:1.45}
+.case b{color:#ffd166}
+.controls{background:#0d1622;border:1px solid #22364a;border-radius:14px;padding:13px;margin-top:10px}
+label{display:flex;justify-content:space-between;font-size:14px;color:#c7d8e5;margin:10px 0 4px}label output{color:#ffd166;font-weight:700}
+input[type=range]{width:100%;height:34px;accent-color:#ffd166}
+.btns{display:flex;gap:9px;margin-top:10px}button{flex:1;border:0;border-radius:999px;padding:14px 10px;font-size:16px;font-weight:800;cursor:pointer}
+#insert{background:#ffd166;color:#201600}#restart{background:#1b2c3f;color:#e8f1f8;flex:.55}
+button:disabled{opacity:.45}
+#feedback{min-height:48px;margin-top:10px;background:#08131f;border-left:4px solid #4dd2ff;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45}
+#debrief{display:none;margin-top:12px;background:#0d1d16;border:1px solid #24543c;border-radius:14px;padding:14px;line-height:1.55;font-size:14px}
+#debrief h2{margin:0 0 6px;font-size:20px}.stars{font-size:30px;letter-spacing:4px;color:#ffd166}
+.mcq button{display:block;width:100%;text-align:left;margin:7px 0;background:#162636;color:#e8f1f8;font-weight:600;padding:11px 13px;border-radius:11px}
+.mcq button.correct{background:#14532d}.mcq button.wrong{background:#5b1d1d}
+.small{color:#8199ab;font-size:12px;line-height:1.45;margin-top:12px}
+@media(max-width:380px){h1{font-size:21px}}
+</style></head><body><div class="wrap">
+<h1>🔩 Implant Lab</h1>
+<p class="sub">Level 1 · Distal radius volar plate · <b>Don’t penetrate the joint.</b></p>
+<div class="case"><b>Case:</b> 58-year-old, displaced distal radius fracture, volar plate on. Place <b>4 distal screws</b> into the distal fragment for subchondral support — extra-articular, not too long dorsally.</div>
+<div class="hud">
+<div class="pill">Screw<b id="screwNo">1 / 4</b></div>
+<div class="pill">Score<b id="score">0 / 100</b></div>
+<div class="pill">Fluoro shots<b id="shots">0</b></div>
+</div>
+<canvas id="c" width="420" height="560" aria-label="Fluoroscopy view of distal radius with volar plate"></canvas>
+<div class="controls">
+<label>Trajectory angle <output id="angleOut">0°</output></label>
+<input id="angle" type="range" min="-42" max="42" value="0" step="1">
+<label>Screw length <output id="lenOut">18 mm</output></label>
+<input id="length" type="range" min="12" max="26" value="18" step="1">
+<div class="btns"><button id="insert">Insert screw</button><button id="restart">Restart</button></div>
+<div id="feedback">Drag on the fluoro image to aim from the glowing plate hole, or use the sliders. Aim for the pale subchondral zone just above the red joint line.</div>
+</div>
+<section id="debrief"></section>
+<p class="small">Education only — a simplified game, not surgical training or certification. Anatomy, safe zones and screw lengths are stylised; always follow real imaging, implant technique and senior supervision.</p>
+</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const JOINT_Y=488, FRACTURE_Y=408;
+const holes=[{x:148,y:424},{x:194,y:436},{x:240,y:436},{x:286,y:424}];
+const ideals=[{x:132,y:466},{x:184,y:474},{x:242,y:474},{x:298,y:466}];
+let idx=0,total=0,shots=0,placed=[],done=false;
+const $=id=>document.getElementById(id);
+function aim(){const a=+$('angle').value*Math.PI/180,len=+$('length').value;const h=holes[Math.min(idx,3)];
+ return {h,a,len,tip:{x:h.x+Math.sin(a)*len*2.25,y:h.y+Math.cos(a)*len*2.25}};}
+function bonePath(){ctx.beginPath();ctx.moveTo(158,28);ctx.lineTo(262,28);ctx.bezierCurveTo(272,150,278,260,300,350);
+ ctx.bezierCurveTo(322,405,332,445,326,488);ctx.lineTo(104,488);ctx.bezierCurveTo(102,440,112,398,132,345);
+ ctx.bezierCurveTo(148,260,152,150,158,28);ctx.closePath();}
+function draw(){
+ ctx.clearRect(0,0,420,560);
+ const g=ctx.createRadialGradient(210,270,60,210,270,360);g.addColorStop(0,'#162635');g.addColorStop(1,'#050a10');
+ ctx.fillStyle=g;ctx.fillRect(0,0,420,560);
+ // fluoro grain / grid
+ ctx.strokeStyle='rgba(120,180,220,.07)';for(let x=0;x<=420;x+=42){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,560);ctx.stroke()}
+ for(let y=0;y<=560;y+=42){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(420,y);ctx.stroke()}
+ // ulna hint
+ ctx.fillStyle='rgba(190,205,215,.20)';ctx.beginPath();ctx.ellipse(352,300,24,210,0,0,7);ctx.fill();
+ ctx.fillStyle='rgba(220,232,240,.55)';ctx.font='12px system-ui';ctx.fillText('ULNA',336,92);
+ // radius bone
+ bonePath();const bg=ctx.createLinearGradient(100,0,330,0);bg.addColorStop(0,'#8fa3ae');bg.addColorStop(.5,'#d7e2e7');bg.addColorStop(1,'#8297a3');
+ ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle='#eef7fb';ctx.lineWidth=2;ctx.stroke();
+ // trabeculae
+ ctx.save();bonePath();ctx.clip();ctx.strokeStyle='rgba(90,115,130,.28)';ctx.lineWidth=1;
+ for(let i=0;i<46;i++){let x=112+((i*53)%205),y=45+((i*97)%425);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+18-(i%5)*7,y+34);ctx.stroke()}
+ // subchondral support zone
+ ctx.fillStyle='rgba(77,210,255,.20)';ctx.fillRect(104,452,222,30);
+ ctx.fillStyle='rgba(255,209,102,.13)';ctx.fillRect(104,FRACTURE_Y,222,44);
+ ctx.restore();
+ // fracture
+ ctx.strokeStyle='#263746';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(112,FRACTURE_Y+8);
+ ctx.lineTo(160,FRACTURE_Y-5);ctx.lineTo(205,FRACTURE_Y+10);ctx.lineTo(258,FRACTURE_Y-4);ctx.lineTo(322,FRACTURE_Y+7);ctx.stroke();
+ ctx.fillStyle='#20384c';ctx.font='bold 12px system-ui';ctx.fillText('FRACTURE',116,398);
+ ctx.fillStyle='#075a78';ctx.fillText('SUBCHONDRAL SUPPORT ZONE',126,447);
+ // joint danger
+ ctx.fillStyle='rgba(255,70,70,.20)';ctx.fillRect(88,JOINT_Y,258,34);
+ ctx.strokeStyle='#ff4d4d';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(92,JOINT_Y);ctx.lineTo(338,JOINT_Y);ctx.stroke();
+ ctx.fillStyle='#ff8585';ctx.font='bold 12px system-ui';ctx.fillText('⚠ JOINT — DO NOT CROSS',126,514);
+ // carpus hint
+ ctx.fillStyle='rgba(190,205,215,.35)';[145,205,268].forEach(x=>{ctx.beginPath();ctx.ellipse(x,536,34,18,0,0,7);ctx.fill()});
+ // plate
+ const pg=ctx.createLinearGradient(160,0,275,0);pg.addColorStop(0,'#6d7f8c');pg.addColorStop(.5,'#c8d6de');pg.addColorStop(1,'#627684');
+ ctx.fillStyle=pg;ctx.strokeStyle='#e8f4fa';ctx.lineWidth=1.5;
+ ctx.beginPath();ctx.roundRect(164,150,106,292,24);ctx.fill();ctx.stroke();
+ ctx.fillStyle='#435766';[190,238,286,334].forEach(y=>{ctx.beginPath();ctx.arc(217,y,11,0,7);ctx.fill()});
+ ctx.save();ctx.translate(150,300);ctx.rotate(-Math.PI/2);ctx.fillStyle='rgba(230,245,255,.75)';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText('VOLAR PLATE',0,0);ctx.restore();
+ // distal holes (flare wider than shaft plate, drawn as distal row)
+ holes.forEach((h,i)=>{ctx.beginPath();ctx.arc(h.x,h.y,i===idx&&!done?13:10,0,7);
+   ctx.fillStyle=i<idx?'#31485c':(i===idx?'#ffd166':'#435766');ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();
+   ctx.fillStyle=i===idx?'#201600':'#dbe9f2';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText(i+1,h.x,h.y+4);});
+ ctx.textAlign='left';
+ // placed screws
+ placed.forEach(s=>drawScrew(s.h,s.tip,s.colour));
+ // live aim
+ if(!done){const s=aim();ctx.setLineDash([6,6]);ctx.strokeStyle=s.tip.y>=JOINT_Y?'#ff4d4d':'#ffd166';ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(s.h.x,s.h.y);ctx.lineTo(s.tip.x,s.tip.y);ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.arc(s.tip.x,s.tip.y,7,0,7);ctx.fillStyle=s.tip.y>=JOINT_Y?'#ff4d4d':'#ffd166';ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.fillText(s.len+' mm',Math.min(370,s.tip.x+10),s.tip.y);}
+ ctx.fillStyle='rgba(232,241,248,.85)';ctx.font='bold 13px system-ui';ctx.fillText('AP · DISTAL RADIUS',14,24);
+ ctx.fillStyle='#ff8585';ctx.fillText('● LIVE FLUORO',316,24);
+}
+function drawScrew(h,tip,colour){ctx.strokeStyle=colour;ctx.lineWidth=7;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(h.x,h.y);ctx.lineTo(tip.x,tip.y);ctx.stroke();
+ ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=1.4;
+ for(let i=1;i<6;i++){let x=h.x+(tip.x-h.x)*i/6,y=h.y+(tip.y-h.y)*i/6;ctx.beginPath();ctx.moveTo(x-5,y);ctx.lineTo(x+5,y+3);ctx.stroke()}
+ ctx.beginPath();ctx.arc(h.x,h.y,8,0,7);ctx.fillStyle=colour;ctx.fill();}
+function sync(){$('angleOut').textContent=$('angle').value+'°';$('lenOut').textContent=$('length').value+' mm';
+ $('screwNo').textContent=Math.min(idx+1,4)+' / 4';$('score').textContent=total+' / 100';$('shots').textContent=shots;draw();}
+function scoreScrew(s){
+ const ideal=ideals[idx],dist=Math.hypot(s.tip.x-ideal.x,s.tip.y-ideal.y);
+ let pts=0,notes=[];
+ // trajectory / tip position: 10
+ let traj=Math.max(0,10-dist/5);pts+=traj;
+ notes.push(dist<18?'Excellent subchondral position.':dist<38?'Reasonable position in distal fragment.':'Tip is away from the ideal subchondral spot.');
+ // joint safety: 8
+ if(s.tip.y>=JOINT_Y){notes.push('❌ Articular breach — screw crosses the joint line.');}
+ else if(s.tip.y>JOINT_Y-10){pts+=4;notes.push('⚠ Very close to joint — risky.');}
+ else{pts+=8;notes.push('✅ Extra-articular.');}
+ // length / dorsal proxy: 7
+ if(s.len>=16&&s.len<=22){pts+=7;notes.push('✅ Length in safe range.');}
+ else if(s.len>22){pts+=Math.max(0,7-(s.len-22)*2);notes.push('⚠ Long screw — dorsal prominence / EPL irritation risk.');}
+ else{pts+=Math.max(0,7-(16-s.len)*1.6);notes.push('⚠ Short screw — less distal purchase/support.');}
+ pts=Math.round(Math.min(25,pts));
+ const colour=s.tip.y>=JOINT_Y?'#ff4d4d':(pts>=20?'#35d07f':pts>=14?'#ffb020':'#ff7a45');
+ return{pts,notes,colour};
+}
+$('insert').onclick=()=>{
+ if(done)return;shots++;const s=aim(),r=scoreScrew(s);total+=r.pts;
+ placed.push({h:s.h,tip:s.tip,colour:r.colour});
+ $('feedback').innerHTML=`<b>Screw ${idx+1}: ${r.pts}/25.</b> ${r.notes.join(' ')}`;
+ idx++;
+ if(idx>=4){done=true;$('insert').disabled=true;showDebrief();}
+ else{ // sensible next aim defaults, player still adjusts
+   const ideal=ideals[idx],h=holes[idx];
+   $('angle').value=Math.round(Math.atan2(ideal.x-h.x,ideal.y-h.y)*180/Math.PI);
+   $('length').value=18;
+ }
+ sync();
+};
+function showDebrief(){
+ const stars=total>=85?3:total>=65?2:total>=45?1:0;
+ $('debrief').style.display='block';
+ $('debrief').innerHTML=`<h2>${total}/100</h2><div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div>
+ <p><b>Debrief</b></p><ul>
+ <li><b>Avoid joint penetration:</b> distal screws/pegs must stay extra-articular; check multiple fluoro views in real surgery.</li>
+ <li><b>Subchondral support:</b> a distal row close to, but not through, the joint helps support the articular fragment.</li>
+ <li><b>Not too long:</b> dorsal screw prominence can irritate extensor tendons, especially EPL — length and dorsal cortex matter.</li></ul>
+ <div class="mcq"><p><b>MCQ:</b> After volar plating, a prominent dorsal screw most classically risks rupture/irritation of which tendon?</p>
+ ${['Flexor pollicis longus','Extensor pollicis longus','Brachioradialis','Pronator quadratus'].map((o,i)=>`<button data-i="${i}">${'ABCD'[i]}. ${o}</button>`).join('')}
+ <p id="mcqAns"></p></div>`;
+ document.querySelectorAll('.mcq button').forEach(b=>b.onclick=()=>{
+   const ok=b.dataset.i==='1';b.classList.add(ok?'correct':'wrong');
+   document.querySelectorAll('.mcq button')[1].classList.add('correct');
+   $('mcqAns').innerHTML=ok?'✅ Correct — EPL runs close to the dorsal distal radius/Lister tubercle region.':'Answer: <b>B. Extensor pollicis longus</b> — dorsal prominence can irritate/rupture EPL.';
+ });
+ $('debrief').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+$('restart').onclick=()=>{idx=0;total=0;shots=0;placed=[];done=false;$('insert').disabled=false;
+ $('debrief').style.display='none';$('angle').value=-20;$('length').value=18;
+ $('feedback').textContent='Restarted. Drag on the fluoro image to aim from the glowing plate hole, or use the sliders.';sync();};
+['angle','length'].forEach(id=>$(id).addEventListener('input',sync));
+function pointerAim(e){if(done)return;const r=cv.getBoundingClientRect();
+ const x=(e.clientX-r.left)*420/r.width,y=(e.clientY-r.top)*560/r.height,h=holes[idx];
+ let deg=Math.atan2(x-h.x,Math.max(12,y-h.y))*180/Math.PI;
+ $('angle').value=Math.max(-42,Math.min(42,Math.round(deg)));
+ const px=Math.hypot(x-h.x,y-h.y);$('length').value=Math.max(12,Math.min(26,Math.round(px/2.25)));sync();}
+let dragging=false;
+cv.addEventListener('pointerdown',e=>{dragging=true;cv.setPointerCapture(e.pointerId);pointerAim(e)});
+cv.addEventListener('pointermove',e=>{if(dragging)pointerAim(e)});
+cv.addEventListener('pointerup',()=>dragging=false);
+$('angle').value=-20;sync();
+</script></body></html>
