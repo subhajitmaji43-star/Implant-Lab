@@ -1,108 +1,365 @@
 // Implant Lab engine: aiming, fluoro drawing, scoring. State/UI in js/main.js.
+// Visual model: stylised SVG-like anatomical paths drawn on canvas.
+// Anatomy is educational/stylised and needs surgeon sign-off before publishing.
+let _target=null;function C(){return _target||ctx;}
 function aim(){const a=+$('angle').value*Math.PI/180,len=+$('length').value;const h=holes[Math.min(idx,holes.length-1)];
  const dir=level===1?1:-1,scale=level===1?2.25:3.1;
  return {h,a,len,tip:{x:h.x+Math.sin(a)*len*scale,y:h.y+dir*Math.cos(a)*len*scale}};}
-function bonePath(){ctx.beginPath();ctx.moveTo(158,28);ctx.lineTo(262,28);ctx.bezierCurveTo(272,150,278,260,300,350);
- ctx.bezierCurveTo(322,405,332,445,326,488);ctx.lineTo(104,488);ctx.bezierCurveTo(102,440,112,398,132,345);
- ctx.bezierCurveTo(148,260,152,150,158,28);ctx.closePath();}
-function draw(){ if(level===2)return drawL2();
- ctx.clearRect(0,0,420,560);
- const g=ctx.createRadialGradient(210,270,60,210,270,360);g.addColorStop(0,'#162635');g.addColorStop(1,'#050a10');
- ctx.fillStyle=g;ctx.fillRect(0,0,420,560);
- // fluoro grain / grid
- ctx.strokeStyle='rgba(120,180,220,.07)';for(let x=0;x<=420;x+=42){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,560);ctx.stroke()}
- for(let y=0;y<=560;y+=42){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(420,y);ctx.stroke()}
- // ulna hint
- ctx.fillStyle='rgba(190,205,215,.20)';ctx.beginPath();ctx.ellipse(352,300,24,210,0,0,7);ctx.fill();
- ctx.fillStyle='rgba(220,232,240,.55)';ctx.font='12px system-ui';ctx.fillText('ULNA',336,92);
- // radius bone
- bonePath();const bg=ctx.createLinearGradient(100,0,330,0);bg.addColorStop(0,'#8fa3ae');bg.addColorStop(.5,'#d7e2e7');bg.addColorStop(1,'#8297a3');
- ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle='#eef7fb';ctx.lineWidth=2;ctx.stroke();
- // trabeculae
- ctx.save();bonePath();ctx.clip();ctx.strokeStyle='rgba(90,115,130,.28)';ctx.lineWidth=1;
- for(let i=0;i<46;i++){let x=112+((i*53)%205),y=45+((i*97)%425);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+18-(i%5)*7,y+34);ctx.stroke()}
- // subchondral support zone
- ctx.fillStyle='rgba(77,210,255,.20)';ctx.fillRect(104,452,222,30);
- ctx.fillStyle='rgba(255,209,102,.13)';ctx.fillRect(104,FRACTURE_Y,222,44);
- ctx.restore();
- // fracture
- ctx.strokeStyle='#263746';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(112,FRACTURE_Y+8);
- ctx.lineTo(160,FRACTURE_Y-5);ctx.lineTo(205,FRACTURE_Y+10);ctx.lineTo(258,FRACTURE_Y-4);ctx.lineTo(322,FRACTURE_Y+7);ctx.stroke();
- ctx.fillStyle='#20384c';ctx.font='bold 12px system-ui';ctx.fillText('FRACTURE',116,398);
- ctx.fillStyle='#075a78';ctx.fillText('SUBCHONDRAL SUPPORT ZONE',126,447);
- // joint danger
- ctx.fillStyle='rgba(255,70,70,.20)';ctx.fillRect(88,JOINT_Y,258,34);
- ctx.strokeStyle='#ff4d4d';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(92,JOINT_Y);ctx.lineTo(338,JOINT_Y);ctx.stroke();
- ctx.fillStyle='#ff8585';ctx.font='bold 12px system-ui';ctx.fillText('⚠ JOINT — DO NOT CROSS',126,514);
- // carpus hint
- ctx.fillStyle='rgba(190,205,215,.35)';[145,205,268].forEach(x=>{ctx.beginPath();ctx.ellipse(x,536,34,18,0,0,7);ctx.fill()});
- // plate
- const pg=ctx.createLinearGradient(160,0,275,0);pg.addColorStop(0,'#6d7f8c');pg.addColorStop(.5,'#c8d6de');pg.addColorStop(1,'#627684');
- ctx.fillStyle=pg;ctx.strokeStyle='#e8f4fa';ctx.lineWidth=1.5;
- ctx.beginPath();ctx.roundRect(164,150,106,292,24);ctx.fill();ctx.stroke();
- ctx.fillStyle='#435766';[190,238,286,334].forEach(y=>{ctx.beginPath();ctx.arc(217,y,11,0,7);ctx.fill()});
- ctx.save();ctx.translate(150,300);ctx.rotate(-Math.PI/2);ctx.fillStyle='rgba(230,245,255,.75)';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText('VOLAR PLATE',0,0);ctx.restore();
- // distal holes (flare wider than shaft plate, drawn as distal row)
- holes.forEach((h,i)=>{ctx.beginPath();ctx.arc(h.x,h.y,i===idx&&!done?13:10,0,7);
-   ctx.fillStyle=i<idx?'#31485c':(i===idx?'#ffd166':'#435766');ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();
-   ctx.fillStyle=i===idx?'#201600':'#dbe9f2';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText(i+1,h.x,h.y+4);});
- ctx.textAlign='left';
- // placed screws
- placed.forEach(s=>drawScrew(s.h,s.tip,s.colour));
- // live aim
- if(!done){const s=aim();ctx.setLineDash([6,6]);ctx.strokeStyle=s.tip.y>=JOINT_Y?'#ff4d4d':'#ffd166';ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(s.h.x,s.h.y);ctx.lineTo(s.tip.x,s.tip.y);ctx.stroke();ctx.setLineDash([]);
-  ctx.beginPath();ctx.arc(s.tip.x,s.tip.y,7,0,7);ctx.fillStyle=s.tip.y>=JOINT_Y?'#ff4d4d':'#ffd166';ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();
-  ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.fillText(s.len+' mm',Math.min(370,s.tip.x+10),s.tip.y);}
- ctx.fillStyle='rgba(232,241,248,.85)';ctx.font='bold 13px system-ui';ctx.fillText('AP · DISTAL RADIUS',14,24);
- ctx.fillStyle='#ff8585';ctx.fillText('● LIVE FLUORO',316,24);
+
+/* ---------- deterministic texture helpers ---------- */
+function rng(seed){let t=seed>>>0;return()=>{t+=0x6D2B79F5;let r=Math.imul(t^t>>>15,1|t);r^=r+Math.imul(r^r>>>7,61|r);return((r^r>>>14)>>>0)/4294967296;};}
+let _grain=null;
+function grainCanvas(){
+ if(_grain)return _grain;
+ const c=document.createElement('canvas');c.width=420;c.height=560;
+ const x=c.getContext('2d'),r=rng(1234567);
+ for(let i=0;i<5200;i++){const v=r();x.fillStyle=v>.5?'rgba(255,255,255,'+(.025+r()*.07)+')':'rgba(0,0,0,'+(.03+r()*.09)+')';
+  x.fillRect(r()*420,r()*560,r()<.12?2:1,1);}
+ for(let i=0;i<26;i++){x.fillStyle='rgba(180,220,245,'+(.012+r()*.02)+')';
+  x.beginPath();x.ellipse(r()*420,r()*560,20+r()*70,8+r()*30,r()*3,0,7);x.fill();}
+ _grain=c;return c;
+}
+const _static={};
+function staticLayer(n,render){
+ if(_static[n])return _static[n];
+ const c=document.createElement('canvas');c.width=420;c.height=560;
+ _target=c.getContext('2d');try{render();}finally{_target=null;}
+ _static[n]=c;return c;
+}
+function fluoroBG(title){
+ C().clearRect(0,0,420,560);
+ const g=C().createRadialGradient(205,255,40,210,285,390);
+ g.addColorStop(0,'#1a2d3d');g.addColorStop(.55,'#0d1a26');g.addColorStop(1,'#03080e');
+ C().fillStyle=g;C().fillRect(0,0,420,560);
+ // soft-tissue silhouette
+ C().save();C().fillStyle='rgba(120,155,180,.075)';
+ C().beginPath();C().ellipse(214,282,176,286,0,0,7);C().fill();
+ C().fillStyle='rgba(160,195,220,.045)';
+ C().beginPath();C().ellipse(190,270,132,270,-.04,0,7);C().fill();C().restore();
+ // collimation grid
+ C().strokeStyle='rgba(120,180,220,.055)';C().lineWidth=1;
+ for(let x=0;x<=420;x+=42){C().beginPath();C().moveTo(x,0);C().lineTo(x,560);C().stroke();}
+ for(let y=0;y<=560;y+=42){C().beginPath();C().moveTo(0,y);C().lineTo(420,y);C().stroke();}
+ C().strokeStyle='rgba(150,205,240,.10)';C().strokeRect(10.5,10.5,399,539);
+ C().fillStyle='rgba(232,241,248,.88)';C().font='bold 13px system-ui';C().fillText(title,16,27);
+ C().fillStyle='#ff8585';C().font='bold 12px system-ui';C().fillText('● LIVE FLUORO',316,27);
+}
+function fluoroFinish(){
+ C().save();C().globalAlpha=.85;C().drawImage(grainCanvas(),0,0);C().restore();
+ const v=C().createRadialGradient(210,280,190,210,280,410);
+ v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(.72,'rgba(0,0,0,.08)');v.addColorStop(1,'rgba(0,0,0,.52)');
+ C().fillStyle=v;C().fillRect(0,0,420,560);
+}
+function label(text,x,y,colour){
+ C().save();C().font='bold 10px system-ui';const w=C().measureText(text).width+12;
+ C().fillStyle='rgba(4,14,22,.58)';C().beginPath();C().roundRect(x-6,y-12,w,17,8);C().fill();
+ C().fillStyle=colour||'rgba(220,236,246,.78)';C().fillText(text,x,y);C().restore();
+}
+/* Fill a bone path with cortical rim, cancellous shading and trabeculae.
+   pathFn must only build the path (beginPath..closePath), not fill/stroke. */
+function paintBone(pathFn,bbox,seed,alpha){
+ const {x0,x1,y0,y1}=bbox,r=rng(seed);
+ C().save();C().globalAlpha=alpha==null?1:alpha;
+ // soft shadow / glow under bone
+ C().save();C().shadowColor='rgba(0,0,0,.55)';C().shadowBlur=18;C().shadowOffsetY=6;
+ pathFn();const bg=C().createLinearGradient(x0,0,x1,0);
+ bg.addColorStop(0,'#778d9b');bg.addColorStop(.18,'#aebfc8');bg.addColorStop(.48,'#e2ebef');
+ bg.addColorStop(.76,'#b7c7cf');bg.addColorStop(1,'#718693');
+ C().fillStyle=bg;C().fill();C().restore();
+ // cancellous interior: mottling, speckles, trabecular struts
+ C().save();pathFn();C().clip();
+ const rg=C().createRadialGradient((x0+x1)/2,(y0+y1)/2,20,(x0+x1)/2,(y0+y1)/2,Math.max(x1-x0,y1-y0)*.72);
+ rg.addColorStop(0,'rgba(255,255,255,.20)');rg.addColorStop(.65,'rgba(255,255,255,0)');rg.addColorStop(1,'rgba(35,55,70,.34)');
+ C().fillStyle=rg;C().fillRect(x0-10,y0-10,x1-x0+20,y1-y0+20);
+ for(let i=0;i<90;i++){const x=x0+r()*(x1-x0),y=y0+r()*(y1-y0),rad=5+r()*26;
+  const m=C().createRadialGradient(x,y,0,x,y,rad);
+  m.addColorStop(0,r()>.5?'rgba(255,255,255,.10)':'rgba(70,95,112,.13)');m.addColorStop(1,'rgba(0,0,0,0)');
+  C().fillStyle=m;C().beginPath();C().arc(x,y,rad,0,7);C().fill();}
+ C().lineCap='round';
+ for(let i=0;i<170;i++){const x=x0+r()*(x1-x0),y=y0+r()*(y1-y0);
+  const ang=(r()-.5)*1.15+(r()<.72?Math.PI/2:0),len=9+r()*34;
+  C().strokeStyle=r()>.42?'rgba(82,108,126,'+(.13+r()*.22)+')':'rgba(246,251,253,'+(.12+r()*.20)+')';
+  C().lineWidth=.7+r()*1.15;C().beginPath();C().moveTo(x,y);
+  C().quadraticCurveTo(x+Math.cos(ang)*len*.5+(r()-.5)*7,y+Math.sin(ang)*len*.5,x+Math.cos(ang)*len,y+Math.sin(ang)*len);C().stroke();}
+ for(let i=0;i<420;i++){C().fillStyle=r()>.5?'rgba(255,255,255,.13)':'rgba(55,80,98,.15)';
+  C().fillRect(x0+r()*(x1-x0),y0+r()*(y1-y0),1.4,1.4);}
+ // inner cortical shading (thick pale rim just inside outline)
+ pathFn();C().strokeStyle='rgba(250,253,255,.34)';C().lineWidth=9;C().stroke();
+ pathFn();C().strokeStyle='rgba(62,86,104,.28)';C().lineWidth=3;C().stroke();
+ C().restore();
+ // crisp cortical outline
+ pathFn();C().strokeStyle='rgba(244,250,253,.96)';C().lineWidth=2.4;C().stroke();
+ pathFn();C().strokeStyle='rgba(45,68,86,.55)';C().lineWidth=.8;C().stroke();
+ C().restore();
+}
+function jaggedFracture(points,seed){
+ // dark cleft with bright displaced cortical edges + small comminution flakes
+ C().save();C().lineJoin='round';C().lineCap='round';
+ C().strokeStyle='rgba(248,252,255,.75)';C().lineWidth=7;
+ C().beginPath();points.forEach((p,i)=>i?C().lineTo(p[0],p[1]+3):C().moveTo(p[0],p[1]+3));C().stroke();
+ C().strokeStyle='#1d2f3f';C().lineWidth=4.2;
+ C().beginPath();points.forEach((p,i)=>i?C().lineTo(p[0],p[1]):C().moveTo(p[0],p[1]));C().stroke();
+ C().strokeStyle='rgba(10,20,30,.85)';C().lineWidth=1.6;
+ C().beginPath();points.forEach((p,i)=>i?C().lineTo(p[0],p[1]-2):C().moveTo(p[0],p[1]-2));C().stroke();
+ const r=rng(seed);
+ for(let i=0;i<9;i++){const t=r(),seg=Math.min(points.length-2,Math.floor(t*(points.length-1))),f=t*(points.length-1)-seg;
+  const x=points[seg][0]+(points[seg+1][0]-points[seg][0])*f+(r()-.5)*16;
+  const y=points[seg][1]+(points[seg+1][1]-points[seg][1])*f+(r()-.5)*18,s=3+r()*7;
+  C().fillStyle='rgba(226,238,244,.92)';C().strokeStyle='rgba(70,95,112,.8)';C().lineWidth=.8;
+  C().beginPath();C().moveTo(x-s,y+s*.4);C().lineTo(x-s*.2,y-s);C().lineTo(x+s,y-s*.3);C().lineTo(x+s*.5,y+s);C().closePath();C().fill();C().stroke();}
+ C().restore();
+}
+function cartilageBand(points){
+ C().save();C().lineCap='round';C().lineJoin='round';
+ C().strokeStyle='rgba(110,225,255,.30)';C().lineWidth=9;
+ C().beginPath();points.forEach((p,i)=>i?C().lineTo(p[0],p[1]):C().moveTo(p[0],p[1]));C().stroke();
+ C().strokeStyle='rgba(205,248,255,.55)';C().lineWidth=2.4;
+ C().beginPath();points.forEach((p,i)=>i?C().lineTo(p[0],p[1]-3):C().moveTo(p[0],p[1]-3));C().stroke();
+ C().restore();
+}
+function drawAim(bad){
+ if(done)return;const s=aim();
+ C().save();C().shadowColor=bad?'#ff4d4d':'#ffd166';C().shadowBlur=9;
+ C().setLineDash([7,6]);C().strokeStyle=bad?'#ff4d4d':'#ffd166';C().lineWidth=3;C().lineCap='round';
+ C().beginPath();C().moveTo(s.h.x,s.h.y);C().lineTo(s.tip.x,s.tip.y);C().stroke();C().setLineDash([]);
+ C().beginPath();C().arc(s.tip.x,s.tip.y,7.5,0,7);C().fillStyle=bad?'#ff4d4d':'#ffd166';C().fill();
+ C().strokeStyle='#fff';C().lineWidth=1.6;C().stroke();C().restore();
+ C().save();C().font='bold 12px system-ui';const tx=Math.min(366,s.tip.x+11),ty=Math.max(42,s.tip.y);
+ C().fillStyle='rgba(4,14,22,.68)';C().beginPath();C().roundRect(tx-5,ty-14,52,19,8);C().fill();
+ C().fillStyle='#fff';C().fillText(s.len+' mm',tx,ty);C().restore();
+}
+function drawHoles(){
+ holes.forEach((h,i)=>{
+  const active=i===idx&&!done,rad=active?13:10.5;
+  C().save();if(active){C().shadowColor='#ffd166';C().shadowBlur=15;}
+  const g=C().createRadialGradient(h.x-3,h.y-4,1,h.x,h.y,rad);
+  g.addColorStop(0,i<idx?'#5d7488':(active?'#ffe9a8':'#8299aa'));
+  g.addColorStop(.62,i<idx?'#31485c':(active?'#ffd166':'#435766'));
+  g.addColorStop(1,'#1d2f3f');
+  C().beginPath();C().arc(h.x,h.y,rad,0,7);C().fillStyle=g;C().fill();
+  C().strokeStyle='rgba(255,255,255,.95)';C().lineWidth=1.5;C().stroke();
+  C().beginPath();C().arc(h.x,h.y,rad*.58,0,7);C().strokeStyle='rgba(20,35,48,.55)';C().lineWidth=1.2;C().stroke();
+  C().fillStyle=active?'#201600':'#e7f2f8';C().font='bold 11px system-ui';C().textAlign='center';
+  C().fillText(i+1,h.x,h.y+4);C().restore();});
+ C().textAlign='left';
 }
 
-function drawL2(){
- ctx.clearRect(0,0,420,560);
- const g=ctx.createRadialGradient(210,270,60,210,270,360);g.addColorStop(0,'#162635');g.addColorStop(1,'#050a10');
- ctx.fillStyle=g;ctx.fillRect(0,0,420,560);
- ctx.strokeStyle='rgba(120,180,220,.07)';for(let x=0;x<=420;x+=42){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,560);ctx.stroke()}
- for(let y=0;y<=560;y+=42){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(420,y);ctx.stroke()}
- // fibula / lateral malleolus hint
- ctx.fillStyle='rgba(190,205,215,.28)';ctx.beginPath();ctx.ellipse(338,300,26,215,0,0,7);ctx.fill();
- ctx.beginPath();ctx.ellipse(338,492,30,42,0,0,7);ctx.fill();
- ctx.fillStyle='rgba(220,232,240,.55)';ctx.font='12px system-ui';ctx.fillText('FIBULA',314,92);
- // tibia with medial malleolus (left)
- ctx.beginPath();ctx.moveTo(150,26);ctx.lineTo(292,26);ctx.bezierCurveTo(296,180,298,330,300,452);
- ctx.lineTo(300,470);ctx.lineTo(238,470);ctx.bezierCurveTo(225,492,205,508,178,508);
- ctx.bezierCurveTo(140,508,116,486,118,448);ctx.bezierCurveTo(120,410,132,380,140,330);
- ctx.bezierCurveTo(146,230,148,120,150,26);ctx.closePath();
- const bg=ctx.createLinearGradient(110,0,310,0);bg.addColorStop(0,'#8fa3ae');bg.addColorStop(.5,'#d7e2e7');bg.addColorStop(1,'#8297a3');
- ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle='#eef7fb';ctx.lineWidth=2;ctx.stroke();
- // plafond / joint danger at bottom of tibia (right part)
- ctx.fillStyle='rgba(255,70,70,.20)';ctx.fillRect(232,470,76,26);
- ctx.strokeStyle='#ff4d4d';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(238,470);ctx.lineTo(302,470);ctx.stroke();
- ctx.fillStyle='#ff8585';ctx.font='bold 11px system-ui';ctx.fillText('⚠ ANKLE JOINT',232,514);
- // talus hint
- ctx.fillStyle='rgba(190,205,215,.35)';ctx.beginPath();ctx.ellipse(238,522,72,26,0,0,7);ctx.fill();
- ctx.fillStyle='rgba(220,232,240,.6)';ctx.fillText('TALUS',216,526);
- // fracture line (oblique, medial malleolus)
- ctx.strokeStyle='#263746';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(118,402);ctx.lineTo(238,352);ctx.stroke();
- ctx.fillStyle='#20384c';ctx.font='bold 12px system-ui';ctx.fillText('FRACTURE',126,388);
- // perpendicular guide hint (dashed, faint)
- ctx.setLineDash([4,7]);ctx.strokeStyle='rgba(77,210,255,.45)';ctx.lineWidth=2;
- ctx.beginPath();ctx.moveTo(150,470);ctx.lineTo(205,340);ctx.stroke();ctx.setLineDash([]);
- ctx.fillStyle='#075a78';ctx.font='bold 11px system-ui';ctx.fillText('⊥ TO FRACTURE',196,330);
- // entry holes at malleolar tip
- holes.forEach((h,i)=>{ctx.beginPath();ctx.arc(h.x,h.y,i===idx&&!done?13:10,0,7);
-   ctx.fillStyle=i<idx?'#31485c':(i===idx?'#ffd166':'#435766');ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();
-   ctx.fillStyle=i===idx?'#201600':'#dbe9f2';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText(i+1,h.x,h.y+4);});
- ctx.textAlign='left';
- placed.forEach(s=>drawScrew(s.h,s.tip,s.colour));
- if(!done){const s=aim();const bad=s.tip.x<118||s.tip.x>300||s.tip.y>470;
-  ctx.setLineDash([6,6]);ctx.strokeStyle=bad?'#ff4d4d':'#ffd166';ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(s.h.x,s.h.y);ctx.lineTo(s.tip.x,s.tip.y);ctx.stroke();ctx.setLineDash([]);
-  ctx.beginPath();ctx.arc(s.tip.x,s.tip.y,7,0,7);ctx.fillStyle=bad?'#ff4d4d':'#ffd166';ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();
-  ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.fillText(s.len+' mm',Math.min(368,s.tip.x+10),s.tip.y);}
- ctx.fillStyle='rgba(232,241,248,.85)';ctx.font='bold 13px system-ui';ctx.fillText('AP · ANKLE / MEDIAL MALLEOLUS',14,24);
- ctx.fillStyle='#ff8585';ctx.fillText('● LIVE FLUORO',316,24);
+/* ---------- Level 1 anatomy: distal radius / ulna / carpus ---------- */
+function radiusPath(){
+ C().beginPath();
+ C().moveTo(166,26);
+ C().bezierCurveTo(190,20,238,20,262,27);              // shaft cut at top of field
+ C().bezierCurveTo(270,120,276,225,288,315);           // ulnar border of shaft
+ C().bezierCurveTo(297,368,310,405,324,438);           // metaphysis flare
+ C().bezierCurveTo(330,454,330,470,326,484);           // sigmoid-notch corner
+ C().bezierCurveTo(292,493,250,488,214,490);           // lunate fossa (articular)
+ C().bezierCurveTo(178,492,146,488,122,480);           // scaphoid fossa
+ C().bezierCurveTo(108,475,101,466,105,452);           // radial styloid tip
+ C().bezierCurveTo(112,425,126,390,136,340);           // radial border
+ C().bezierCurveTo(148,245,155,125,166,26);
+ C().closePath();
 }
+function ulnaPath(){
+ C().beginPath();
+ C().moveTo(338,28);C().bezierCurveTo(356,24,370,26,376,34);
+ C().bezierCurveTo(380,150,380,300,378,402);
+ C().bezierCurveTo(390,420,392,448,382,468);           // ulnar head
+ C().bezierCurveTo(374,484,356,490,344,482);
+ C().bezierCurveTo(336,492,330,502,326,500);           // styloid process
+ C().bezierCurveTo(322,488,326,472,332,458);
+ C().bezierCurveTo(326,430,330,408,336,390);
+ C().bezierCurveTo(334,260,335,130,338,28);C().closePath();
+}
+function carpalPath(cx,cy,w,h,tilt){
+ return()=>{C().beginPath();
+  C().moveTo(cx-w,cy-h*.25);
+  C().bezierCurveTo(cx-w*.85,cy-h,cx-w*.2,cy-h*1.05,cx+w*.35,cy-h*.82);
+  C().bezierCurveTo(cx+w,cy-h*.55,cx+w*1.02,cy+h*.25,cx+w*.55,cy+h*.78);
+  C().bezierCurveTo(cx+w*.1,cy+h*1.05,cx-w*.55,cy+h,cx-w*.88,cy+h*.45);
+  C().bezierCurveTo(cx-w*1.05,cy+h*.05,cx-w*1.02,cy-h*.05,cx-w,cy-h*.25);
+  C().closePath();};
+}
+function draw(){
+ if(level===2)return drawL2();
+ C().drawImage(staticLayer(1,drawStaticL1),0,0);
+ drawHoles();
+ placed.forEach(s=>drawScrew(s.h,s.tip,s.colour));
+ drawAim(aim().tip.y>=JOINT_Y);
+}
+function drawStaticL1(){
+ fluoroBG('AP · DISTAL RADIUS');
+ paintBone(ulnaPath,{x0:322,x1:394,y0:22,y1:504},7101,.82);
+ label('ULNA',340,92);
+ // carpals first (behind joint band): scaphoid, lunate, triquetrum
+ paintBone(carpalPath(150,528,38,24),{x0:108,x1:192,y0:500,y1:556},7202,.92);
+ paintBone(carpalPath(222,532,40,25),{x0:180,x1:264,y0:503,y1:558},7203,.92);
+ paintBone(carpalPath(296,526,34,23),{x0:260,x1:332,y0:500,y1:552},7204,.88);
+ label('SCAPHOID',112,552);label('LUNATE',202,552);
+ // radius
+ paintBone(radiusPath,{x0:100,x1:332,y0:20,y1:494},7001,1);
+ // zones clipped to radius (coordinates unchanged)
+ C().save();radiusPath();C().clip();
+ C().fillStyle='rgba(255,209,102,.14)';C().fillRect(100,FRACTURE_Y,232,44);
+ const zg=C().createLinearGradient(0,448,0,488);
+ zg.addColorStop(0,'rgba(77,210,255,.05)');zg.addColorStop(1,'rgba(77,210,255,.30)');
+ C().fillStyle=zg;C().fillRect(100,448,232,40);
+ C().strokeStyle='rgba(140,235,255,.55)';C().setLineDash([5,5]);C().lineWidth=1.4;
+ C().beginPath();C().moveTo(104,452);C().lineTo(328,452);C().stroke();C().setLineDash([]);
+ C().restore();
+ jaggedFracture([[110,416],[142,403],[176,415],[208,404],[240,417],[276,405],[310,414],[326,410]],7305);
+ label('FRACTURE',112,396,'#ffd166');
+ label('SUBCHONDRAL SUPPORT ZONE',118,446,'#9be9ff');
+ // cartilage + joint danger line at JOINT_Y (unchanged)
+ cartilageBand([[118,494],[160,499],[214,500],[268,498],[322,492]]);
+ C().save();C().fillStyle='rgba(255,70,70,.16)';C().fillRect(88,JOINT_Y,258,30);
+ C().shadowColor='#ff4d4d';C().shadowBlur=7;C().strokeStyle='#ff4d4d';C().lineWidth=3;C().lineCap='round';
+ C().beginPath();C().moveTo(92,JOINT_Y);C().lineTo(338,JOINT_Y);C().stroke();C().restore();
+ label('⚠ JOINT — DO NOT CROSS',118,514,'#ff9a9a');
+ drawPlate();
+ fluoroFinish();
+}
+function platePath(){
+ C().beginPath();
+ // shaft
+ C().moveTo(190,148);C().bezierCurveTo(205,140,232,140,246,150);
+ C().bezierCurveTo(252,225,254,315,258,392);
+ // distal flare (covers the 4 distal holes, unchanged positions)
+ C().bezierCurveTo(282,398,302,408,308,424);
+ C().bezierCurveTo(312,442,302,456,284,458);
+ C().lineTo(150,458);
+ C().bezierCurveTo(132,456,124,442,129,426);
+ C().bezierCurveTo(134,409,154,399,178,393);
+ C().bezierCurveTo(182,312,184,224,190,148);C().closePath();
+}
+function drawPlate(){
+ C().save();C().shadowColor='rgba(0,0,0,.55)';C().shadowBlur=14;C().shadowOffsetY=5;
+ platePath();
+ const pg=C().createLinearGradient(126,140,310,460);
+ pg.addColorStop(0,'#5d707e');pg.addColorStop(.28,'#aebfca');pg.addColorStop(.5,'#e6eef3');
+ pg.addColorStop(.72,'#93a8b5');pg.addColorStop(1,'#526674');
+ C().fillStyle=pg;C().fill();C().restore();
+ platePath();C().strokeStyle='rgba(240,249,253,.95)';C().lineWidth=1.8;C().stroke();
+ C().save();platePath();C().clip();
+ C().strokeStyle='rgba(255,255,255,.20)';C().lineWidth=7;platePath();C().stroke();
+ // brushed-metal lines
+ const r=rng(7406);C().lineWidth=1;
+ for(let i=0;i<70;i++){const x=132+r()*172;C().strokeStyle=r()>.5?'rgba(255,255,255,.07)':'rgba(35,55,70,.09)';
+  C().beginPath();C().moveTo(x,146);C().lineTo(x+(r()-.5)*18,456);C().stroke();}
+ // shaft screw holes (countersunk)
+ [188,236,284,332].forEach(y=>{
+  const g=C().createRadialGradient(214,y-3,1,218,y,12);
+  g.addColorStop(0,'#d9e6ed');g.addColorStop(.55,'#5d7486');g.addColorStop(1,'#223544');
+  C().beginPath();C().arc(218,y,11,0,7);C().fillStyle=g;C().fill();
+  C().strokeStyle='rgba(255,255,255,.65)';C().lineWidth=1.2;C().stroke();
+  C().beginPath();C().arc(218,y,5.5,0,7);C().fillStyle='#162635';C().fill();});
+ C().restore();
+ C().save();C().translate(166,292);C().rotate(-Math.PI/2);
+ C().fillStyle='rgba(24,42,56,.62)';C().font='bold 10px system-ui';C().textAlign='center';
+ C().fillText('VOLAR LOCKING PLATE · Ti',0,0);C().restore();
+}
+
+/* ---------- Level 2 anatomy: ankle mortise ---------- */
+function tibiaPath(){
+ C().beginPath();
+ C().moveTo(150,26);C().bezierCurveTo(195,19,255,19,292,27);
+ C().bezierCurveTo(297,150,299,300,300,430);
+ C().lineTo(300,468);                                   // plafond corner
+ C().bezierCurveTo(276,474,252,474,236,468);            // plafond (joint surface)
+ C().bezierCurveTo(228,486,214,500,196,506);            // medial malleolus, lateral wall
+ C().bezierCurveTo(176,512,152,510,138,498);            // malleolar tip
+ C().bezierCurveTo(122,486,116,464,121,440);            // anterior colliculus
+ C().bezierCurveTo(126,414,134,386,140,338);
+ C().bezierCurveTo(146,235,147,120,150,26);C().closePath();
+}
+function fibulaPath(){
+ C().beginPath();
+ C().moveTo(332,28);C().bezierCurveTo(350,23,364,26,370,36);
+ C().bezierCurveTo(374,170,374,320,372,424);
+ C().bezierCurveTo(386,448,388,482,376,506);            // lateral malleolus (lower)
+ C().bezierCurveTo(366,524,346,528,336,514);
+ C().bezierCurveTo(326,498,326,472,331,448);
+ C().bezierCurveTo(328,300,329,150,332,28);C().closePath();
+}
+function talusPath(){
+ C().beginPath();
+ C().moveTo(168,512);
+ C().bezierCurveTo(190,492,238,486,276,494);            // trochlear dome
+ C().bezierCurveTo(306,500,322,516,318,534);
+ C().bezierCurveTo(300,550,258,556,222,554);
+ C().bezierCurveTo(188,552,164,536,168,512);C().closePath();
+}
+function drawL2(){
+ C().drawImage(staticLayer(2,drawStaticL2),0,0);
+ drawHoles();
+ placed.forEach(s=>drawScrew(s.h,s.tip,s.colour));
+ const s=aim();
+ drawAim(s.tip.x<118||s.tip.x>300||s.tip.y>470);
+}
+function drawStaticL2(){
+ fluoroBG('AP · ANKLE / MEDIAL MALLEOLUS');
+ paintBone(fibulaPath,{x0:324,x1:390,y0:22,y1:530},8101,.86);
+ label('FIBULA',330,92);
+ paintBone(talusPath,{x0:162,x1:324,y0:484,y1:558},8202,.94);
+ paintBone(tibiaPath,{x0:114,x1:302,y0:18,y1:514},8001,1);
+ // fracture (same line as before: 118,402 -> 238,352), now jagged
+ jaggedFracture([[118,402],[148,390],[178,379],[206,366],[238,352]],8305);
+ label('FRACTURE',120,386,'#ffd166');
+ // cartilage / mortise + joint danger (plafond at y=470, unchanged)
+ cartilageBand([[236,478],[268,480],[300,476]]);
+ cartilageBand([[140,506],[170,514],[202,508]]);
+ C().save();C().fillStyle='rgba(255,70,70,.16)';C().fillRect(232,470,76,26);
+ C().shadowColor='#ff4d4d';C().shadowBlur=7;C().strokeStyle='#ff4d4d';C().lineWidth=3;C().lineCap='round';
+ C().beginPath();C().moveTo(238,470);C().lineTo(302,470);C().stroke();C().restore();
+ label('⚠ ANKLE JOINT',232,514,'#ff9a9a');
+ label('TALUS',222,540);
+ label('MEDIAL MALLEOLUS',104,532,'#9be9ff');
+ // perpendicular guide (unchanged geometry)
+ C().save();C().setLineDash([4,7]);C().strokeStyle='rgba(77,210,255,.5)';C().lineWidth=2;
+ C().beginPath();C().moveTo(150,470);C().lineTo(205,340);C().stroke();C().setLineDash([]);C().restore();
+ label('⊥ TO FRACTURE',198,330,'#9be9ff');
+ fluoroFinish();
+}
+
+/* ---------- screws: metallic shaft, threads, tip, hex head ---------- */
+function drawScrew(h,tip,colour){
+ const dx=tip.x-h.x,dy=tip.y-h.y,len=Math.hypot(dx,dy)||1;
+ const ux=dx/len,uy=dy/len,nx=-uy,ny=ux,w=3.6;
+ C().save();C().lineCap='round';
+ // shadow
+ C().strokeStyle='rgba(0,0,0,.42)';C().lineWidth=8.5;
+ C().beginPath();C().moveTo(h.x+2,h.y+3);C().lineTo(tip.x+2,tip.y+3);C().stroke();
+ // shaft with cross-shaft metal gradient, tinted by score colour
+ const g=C().createLinearGradient(h.x+nx*w,h.y+ny*w,h.x-nx*w,h.y-ny*w);
+ g.addColorStop(0,'#43586a');g.addColorStop(.32,'#c9d8e1');g.addColorStop(.55,'#f4f9fc');g.addColorStop(1,'#526b7d');
+ C().strokeStyle=g;C().lineWidth=w*2;
+ C().beginPath();C().moveTo(h.x,h.y);C().lineTo(tip.x-ux*7,tip.y-uy*7);C().stroke();
+ C().globalAlpha=.42;C().strokeStyle=colour;C().lineWidth=w*2;
+ C().beginPath();C().moveTo(h.x,h.y);C().lineTo(tip.x-ux*7,tip.y-uy*7);C().stroke();C().globalAlpha=1;
+ // threads (denser toward tip)
+ C().strokeStyle='rgba(240,248,252,.88)';C().lineWidth=1.5;
+ for(let t=.16;t<.94;t+=.075){const x=h.x+dx*t,y=h.y+dy*t,off=(t-.5)*4;
+  C().beginPath();C().moveTo(x+nx*(w+1.1)-ux*off,y+ny*(w+1.1)-uy*off);
+  C().lineTo(x-nx*(w+1.1)+ux*off,y-ny*(w+1.1)+uy*off);C().stroke();}
+ C().strokeStyle='rgba(35,55,72,.55)';C().lineWidth=1;
+ for(let t=.20;t<.94;t+=.075){const x=h.x+dx*t,y=h.y+dy*t;
+  C().beginPath();C().moveTo(x+nx*w,y+ny*w);C().lineTo(x-nx*w,y-ny*w);C().stroke();}
+ // pointed tip
+ C().fillStyle='#e8f2f7';C().strokeStyle='rgba(45,68,86,.8)';C().lineWidth=1;
+ C().beginPath();C().moveTo(tip.x,tip.y);
+ C().lineTo(tip.x-ux*10+nx*w,tip.y-uy*10+ny*w);
+ C().lineTo(tip.x-ux*10-nx*w,tip.y-uy*10-ny*w);C().closePath();C().fill();C().stroke();
+ // head: domed, score-coloured rim, hex socket
+ const hg=C().createRadialGradient(h.x-3,h.y-4,1,h.x,h.y,9.5);
+ hg.addColorStop(0,'#ffffff');hg.addColorStop(.45,colour);hg.addColorStop(1,'#2b4256');
+ C().beginPath();C().arc(h.x,h.y,9,0,7);C().fillStyle=hg;C().fill();
+ C().strokeStyle='rgba(255,255,255,.9)';C().lineWidth=1.4;C().stroke();
+ C().beginPath();for(let i=0;i<6;i++){const a=i*Math.PI/3+.4,x=h.x+Math.cos(a)*3.6,y=h.y+Math.sin(a)*3.6;
+  i?C().lineTo(x,y):C().moveTo(x,y);}C().closePath();
+ C().fillStyle='rgba(18,32,44,.88)';C().fill();
+ C().restore();
+}
+function sync(){$('angleOut').textContent=$('angle').value+'°';$('lenOut').textContent=$('length').value+' mm';
+ $('screwNo').textContent=Math.min(idx+1,holes.length)+' / '+holes.length;$('score').textContent=total+' / 100';$('shots').textContent=shots;draw();}
 function scoreL2(s){
  // 50 pts per screw x2 = 100. Perpendicular to fracture ~= +25deg from vertical.
  const ideal=ideals[idx],dist=Math.hypot(s.tip.x-ideal.x,s.tip.y-ideal.y);
@@ -121,13 +378,6 @@ function scoreL2(s){
  const colour=pts>=40?'#35d07f':pts>=28?'#ffb020':'#ff7a45';
  return{pts,notes,colour,max:50};
 }
-function drawScrew(h,tip,colour){ctx.strokeStyle=colour;ctx.lineWidth=7;ctx.lineCap='round';
- ctx.beginPath();ctx.moveTo(h.x,h.y);ctx.lineTo(tip.x,tip.y);ctx.stroke();
- ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=1.4;
- for(let i=1;i<6;i++){let x=h.x+(tip.x-h.x)*i/6,y=h.y+(tip.y-h.y)*i/6;ctx.beginPath();ctx.moveTo(x-5,y);ctx.lineTo(x+5,y+3);ctx.stroke()}
- ctx.beginPath();ctx.arc(h.x,h.y,8,0,7);ctx.fillStyle=colour;ctx.fill();}
-function sync(){$('angleOut').textContent=$('angle').value+'°';$('lenOut').textContent=$('length').value+' mm';
- $('screwNo').textContent=Math.min(idx+1,holes.length)+' / '+holes.length;$('score').textContent=total+' / 100';$('shots').textContent=shots;draw();}
 function scoreScrew(s){
  const ideal=ideals[idx],dist=Math.hypot(s.tip.x-ideal.x,s.tip.y-ideal.y);
  let pts=0,notes=[];
