@@ -1,0 +1,29 @@
+{
+  "note": "Mirror of MCQs embedded in js/main.js debriefs. Not fetched at runtime so file:// play keeps working; keep in sync when editing.",
+  "levels": [
+    {
+      "level": 1,
+      "question": "After volar plating, a prominent dorsal screw most classically risks rupture/irritation of which tendon?",
+      "options": [
+        "Flexor pollicis longus",
+        "Extensor pollicis longus",
+        "Brachioradialis",
+        "Pronator quadratus"
+      ],
+      "answerIndex": 1,
+      "explanation": "EPL runs close to the dorsal distal radius/Lister tubercle region."
+    },
+    {
+      "level": 2,
+      "question": "For interfragmentary compression, a lag screw should be placed:",
+      "options": [
+        "Parallel to the fracture line",
+        "Perpendicular to the fracture plane",
+        "Along the long axis of the tibia",
+        "Through both malleoli"
+      ],
+      "answerIndex": 1,
+      "explanation": "Perpendicular to the fracture plane maximises compression and minimises shear."
+    }
+  ]
+}

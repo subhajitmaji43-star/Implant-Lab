@@ -1,0 +1,21 @@
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#05080d;color:#e8f1f8}
+.wrap{max-width:520px;margin:0 auto;padding:14px 12px 28px}
+h1{font-size:24px;margin:4px 0 2px;letter-spacing:.2px}.sub{color:#9fb6c6;font-size:14px;margin:0 0 10px}
+.hud{display:flex;gap:8px;margin:10px 0}.pill{flex:1;background:#0d1622;border:1px solid #22364a;border-radius:12px;padding:8px;text-align:center;font-size:13px;color:#9fb6c6}.pill b{display:block;color:#fff;font-size:18px}
+canvas{width:100%;height:auto;display:block;background:#0a1119;border:1px solid #2a4259;border-radius:16px;touch-action:none;box-shadow:0 12px 40px #0009}
+.case{background:#0d1622;border:1px solid #22364a;border-radius:14px;padding:11px 13px;font-size:14px;line-height:1.45}
+.case b{color:#ffd166}
+.controls{background:#0d1622;border:1px solid #22364a;border-radius:14px;padding:13px;margin-top:10px}
+label{display:flex;justify-content:space-between;font-size:14px;color:#c7d8e5;margin:10px 0 4px}label output{color:#ffd166;font-weight:700}
+input[type=range]{width:100%;height:34px;accent-color:#ffd166}
+.btns{display:flex;gap:9px;margin-top:10px}button{flex:1;border:0;border-radius:999px;padding:14px 10px;font-size:16px;font-weight:800;cursor:pointer}
+#insert{background:#ffd166;color:#201600}#restart{background:#1b2c3f;color:#e8f1f8;flex:.55}
+button:disabled{opacity:.45}
+#feedback{min-height:48px;margin-top:10px;background:#08131f;border-left:4px solid #4dd2ff;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45}
+#debrief{display:none;margin-top:12px;background:#0d1d16;border:1px solid #24543c;border-radius:14px;padding:14px;line-height:1.55;font-size:14px}
+#debrief h2{margin:0 0 6px;font-size:20px}.stars{font-size:30px;letter-spacing:4px;color:#ffd166}
+.mcq button{display:block;width:100%;text-align:left;margin:7px 0;background:#162636;color:#e8f1f8;font-weight:600;padding:11px 13px;border-radius:11px}
+.mcq button.correct{background:#14532d}.mcq button.wrong{background:#5b1d1d}
+.menu{display:flex;gap:8px;margin:10px 0}.menu button{background:#1b2c3f;color:#c7d8e5;padding:11px 6px;font-size:14px}.menu button.active{background:#ffd166;color:#201600}
+.small{color:#8199ab;font-size:12px;line-height:1.45;margin-top:12px}
+@media(max-width:380px){h1{font-size:21px}}
