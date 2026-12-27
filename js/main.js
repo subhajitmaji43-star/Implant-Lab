@@ -3,8 +3,22 @@ const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let level=1;
 let holes=LEVEL1.holes.map(h=>({...h}));
 let ideals=LEVEL1.ideals.map(h=>({...h}));
-let idx=0,total=0,shots=0,placed=[],done=false;
+let idx=0,total=0,shots=0,placed=[],done=false,bestRecorded=false;
 const $=id=>document.getElementById(id);
+// Personal best per level, saved on this device only.
+let bestScores={};
+try{bestScores=JSON.parse(localStorage.getItem('implant-lab-best')||'{}')||{};}catch(e){bestScores={};}
+function updateBestPill(){const b=bestScores[level];const el=$('bestScore');if(el)el.textContent=b==null?'—':b+' / 100';}
+function recordBest(){
+ if(bestRecorded)return{best:bestScores[level],isNew:false};
+ bestRecorded=true;
+ const prev=bestScores[level],isNew=prev==null||total>prev;
+ if(isNew){bestScores[level]=total;try{localStorage.setItem('implant-lab-best',JSON.stringify(bestScores));}catch(e){}}
+ updateBestPill();
+ return{best:bestScores[level],isNew};
+}
+function bestLine(){const r=recordBest();
+ return r.isNew?`🏆 <b>New personal best</b> for Level ${level}!`:`Personal best for Level ${level}: <b>${r.best}/100</b> — beat it on the next run.`;}
 $('insert').onclick=()=>{
  if(done)return;shots++;const s=aim(),r=level===2?scoreL2(s):scoreScrew(s);total+=r.pts;
  placed.push({h:s.h,tip:s.tip,colour:r.colour});
@@ -21,7 +35,7 @@ $('insert').onclick=()=>{
 function showDebrief(){ if(level===2)return showDebriefL2();
  const stars=total>=85?3:total>=65?2:total>=45?1:0;
  $('debrief').style.display='block';
- $('debrief').innerHTML=`<h2>${total}/100</h2><div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div>
+ $('debrief').innerHTML=`<h2>${total}/100</h2><div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div><p>${bestLine()}</p>
  <p><b>Debrief</b></p><ul>
  <li><b>Avoid joint penetration:</b> distal screws/pegs must stay extra-articular; check multiple fluoro views in real surgery.</li>
  <li><b>Subchondral support:</b> a distal row close to, but not through, the joint helps support the articular fragment.</li>
@@ -40,7 +54,7 @@ function showDebrief(){ if(level===2)return showDebriefL2();
 function showDebriefL2(){
  const stars=total>=85?3:total>=65?2:total>=45?1:0;
  $('debrief').style.display='block';
- $('debrief').innerHTML=`<h2>${total}/100</h2><div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div>
+ $('debrief').innerHTML=`<h2>${total}/100</h2><div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div><p>${bestLine()}</p>
  <p><b>Debrief — medial malleolar lag screws</b></p><ul>
  <li><b>Perpendicular rule:</b> a lag screw compresses best perpendicular to the fracture plane — not simply vertical.</li>
  <li><b>Threads must cross:</b> partially-threaded lag screw threads should lie beyond the fracture line, or there is no lag effect.</li>
@@ -56,7 +70,7 @@ function showDebriefL2(){
  });
  $('debrief').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-function setLevel(n){level=n;idx=0;total=0;shots=0;placed=[];done=false;$('insert').disabled=false;
+function setLevel(n){level=n;idx=0;total=0;shots=0;placed=[];done=false;bestRecorded=false;$('insert').disabled=false;
  $('debrief').style.display='none';
  $('lvl1').classList.toggle('active',n===1);$('lvl2').classList.toggle('active',n===2);
  if(n===1){holes=LEVEL1.holes.map(h=>({...h}));
@@ -70,7 +84,7 @@ function setLevel(n){level=n;idx=0;total=0;shots=0;placed=[];done=false;$('inser
   $('case').innerHTML='<b>Case:</b> 34-year-old, displaced medial malleolus fracture, reduced. Place <b>2 lag screws</b> from the malleolar tip, <b>perpendicular to the fracture line</b>, threads across the fracture, clear of the ankle joint.';
   $('length').min=24;$('length').max=48;$('length').value=36;$('angle').value=10;
   $('feedback').textContent='Drag upward on the fluoro image to aim, or use sliders. Faint dashed line = perpendicular to fracture. Ideal length about 32–42 mm.';}
- sync();}
+ updateBestPill();sync();}
 $('lvl1').onclick=()=>setLevel(1);
 $('lvl2').onclick=()=>setLevel(2);
 $('restart').onclick=()=>setLevel(level);
@@ -86,4 +100,4 @@ let dragging=false;
 cv.addEventListener('pointerdown',e=>{dragging=true;cv.setPointerCapture(e.pointerId);pointerAim(e)});
 cv.addEventListener('pointermove',e=>{if(dragging)pointerAim(e)});
 cv.addEventListener('pointerup',()=>dragging=false);
-$('angle').value=-20;sync();
+$('angle').value=-20;updateBestPill();sync();
